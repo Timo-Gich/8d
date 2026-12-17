@@ -46,6 +46,51 @@ The implementation files remain in `8d_audio/` as laid out in the project specif
 - **Elevation mismatch:** Try `--elevation 10` or `--elevation 15` if a sound seems too high, low, or in front.
 - **HRIR gain compensation:** Different SOFA datasets have different response levels. Use `--gain-db` to compensate, and remember that default peak normalization targets 0.99 after the gain is applied. Use `--no-normalize` when preserving absolute level is more important.
 
+## Web UI
+
+A local browser-based interface is included for interactive rendering.
+
+### Install
+
+```powershell
+pip install -e ".[webui]"
+```
+
+This pulls in FastAPI, Uvicorn, and multipart support.
+
+### Run
+
+```powershell
+8d-web
+```
+
+The server starts on `http://127.0.0.1:8000`. For development with auto-reload:
+
+```powershell
+8d-web --reload
+```
+
+### Usage flow
+
+1. **Pick SOFA** – The dropdown shows `.sofa` files found in the working directory, `~/.config/8d/`, or `SOFA_DIR`. If none are present, use the upload control.
+2. **Drop file** – Drag an audio file (WAV, MP3, FLAC, OGG, M4A) onto the input area. Its duration is displayed.
+3. **Tune sliders** – Choose a preset (Classic 8D, Slow, Fast) or adjust Period, Azimuth offset, Elevation, Gain, and trim Start/End times.
+4. **Render** – Click **Render audio**. By default **Preview 15 s** is checked, so only the first 15 seconds are processed for fast iteration.
+5. **Play inline** – When rendering finishes, the audio player appears with the rendered result. The canvas below shows left/right channel energy over time; a scanline tracks playback position so you can see the orbit.
+6. **Download** – Click **Download render** to save the full-quality file (WAV/MP3/FLAC).
+
+### Notes
+
+- **Preview 15 s** is enabled by default because the first render also warms the HRIR resample cache; subsequent full renders are faster.
+- Maximum upload size: 100 MB. Maximum duration: 900 seconds (15 minutes). Adjust in `webui/config.py` if needed.
+- Only two renders run concurrently; additional jobs are queued.
+
+### Troubleshooting
+
+- **No SOFA in dropdown:** Drop a `.sofa` file into `~/.config/8d/` or use the upload control that appears when the list is empty.
+- **Audio element won't play:** The browser may not support the chosen format (e.g., MP3 without a licensed codec). Switch to **WAV** in the format selector and re-render.
+- **Server unreachable:** Ensure `8d-web` is running and the console shows `Uvicorn running on http://127.0.0.1:8000`.
+
 ## Development
 
 Run the test suite with:

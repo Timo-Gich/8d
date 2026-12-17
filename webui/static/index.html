@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11151c">
+  <title>8D Audio Studio</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <main class="studio">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">OFFLINE BINAURAL RENDERER</p>
+        <h1>8D Audio Studio</h1>
+        <p class="tagline">Put your sound in motion, all around your head.</p>
+      </div>
+      <span class="local-badge"><span aria-hidden="true"></span> Local</span>
+    </header>
+
+    <form id="render-form">
+      <section class="panel" aria-labelledby="sofa-heading">
+        <h2 id="sofa-heading">HRTF profile</h2>
+        <label for="sofa-select">SOFA file</label>
+        <select id="sofa-select" name="sofa" required></select>
+        <p id="sofa-path" class="muted" aria-live="polite"></p>
+        <div id="sofa-upload" class="upload-row" hidden>
+          <label for="sofa-file">No SOFA files found. Upload an HRTF profile.</label>
+          <input id="sofa-file" type="file" accept=".sofa">
+          <p id="sofa-hint" class="hint" role="status"></p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="audio-heading">
+        <h2 id="audio-heading">Source audio</h2>
+        <label class="file-drop" for="audio-file">
+          <span class="upload-icon" aria-hidden="true">↑</span>
+          <span><strong>Choose an audio file</strong><small>WAV, MP3, FLAC, OGG or M4A</small></span>
+          <input id="audio-file" type="file" accept="audio/*,.m4a" required>
+        </label>
+        <p id="audio-info" class="muted" aria-live="polite">No audio selected</p>
+      </section>
+
+      <section class="panel" aria-labelledby="motion-heading">
+        <div class="section-heading">
+          <div><h2 id="motion-heading">Orbit motion</h2><p class="muted">Choose a preset or fine-tune the movement.</p></div>
+        </div>
+        <div class="presets" role="group" aria-label="Orbit presets">
+          <button type="button" class="preset active" data-preset="classic_8d">Classic 8D</button>
+          <button type="button" class="preset" data-preset="slow_orbit">Slow</button>
+          <button type="button" class="preset" data-preset="fast_orbit">Fast</button>
+        </div>
+        <div class="sliders">
+          <div class="slider-field">
+            <label for="period">Period <output id="period-value">8 s</output></label>
+            <input id="period" type="range" min="1" max="60" step="0.5" value="8">
+          </div>
+          <div class="slider-field">
+            <label for="azimuth-offset">Azimuth offset <output id="azimuth-offset-value">0°</output></label>
+            <input id="azimuth-offset" type="range" min="-180" max="180" step="5" value="0">
+          </div>
+          <div class="slider-field">
+            <label for="elevation">Elevation <output id="elevation-value">0°</output></label>
+            <input id="elevation" type="range" min="-45" max="45" step="5" value="0">
+          </div>
+          <div class="slider-field">
+            <label for="gain-db">Gain <output id="gain-db-value">0 dB</output></label>
+            <input id="gain-db" type="range" min="-12" max="12" step="0.5" value="0">
+          </div>
+          <div class="slider-field">
+            <label for="start-time">Start time <output id="start-time-value">0.0 s</output></label>
+            <input id="start-time" type="range" min="0" max="0" step="0.1" value="0" disabled>
+          </div>
+          <div class="slider-field">
+            <label for="end-time">End time <output id="end-time-value">0.0 s</output></label>
+            <input id="end-time" type="range" min="0" max="0" step="0.1" value="0" disabled>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel options" aria-labelledby="output-heading">
+        <h2 id="output-heading">Output</h2>
+        <div class="option-row">
+          <div><label for="output-format">Format</label><select id="output-format"><option value="wav">WAV</option><option value="mp3">MP3</option><option value="flac">FLAC</option></select></div>
+          <div id="bitrate-wrap" hidden><label for="bitrate">Bitrate</label><select id="bitrate"><option>128k</option><option selected>192k</option><option>256k</option><option>320k</option></select></div>
+          <label class="check-option"><input id="preview" type="checkbox" checked><span>Preview 15 s <small>Fast test render</small></span></label>
+        </div>
+      </section>
+
+      <p id="form-error" class="error" role="alert" hidden></p>
+      <button id="render-button" class="render-button" type="submit" disabled><span aria-hidden="true">◉</span> Render audio</button>
+    </form>
+
+    <section id="progress-area" class="panel progress-panel" aria-live="polite" hidden>
+      <div class="progress-label"><h2>Rendering</h2><span id="progress-percent">0%</span></div>
+      <progress id="progress" max="1" value="0">0%</progress>
+      <p id="progress-message" class="muted"></p>
+    </section>
+
+    <section id="result-area" class="panel result-panel" aria-labelledby="result-heading" hidden>
+      <div class="section-heading"><div><h2 id="result-heading">Your orbit</h2><p id="result-duration" class="muted"></p></div></div>
+      <audio id="audio-preview" controls preload="metadata"></audio>
+      <div class="viz-labels"><span>LEFT</span><span>RIGHT</span></div>
+      <canvas id="orbit-viz" width="800" height="160" role="img" aria-label="Left and right channel energy over time"></canvas>
+      <div class="result-actions"><a id="download-link" class="download-link" href="#">Download render</a><button id="new-render" class="secondary-button" type="button">New render</button></div>
+    </section>
+
+    <footer><span>Audio stays on this device.</span><span>8D Audio Studio</span></footer>
+  </main>
+</body>
+</html>

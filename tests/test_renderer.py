@@ -62,7 +62,7 @@ def test_output_length_and_peak_normalization() -> None:
 def test_resamples_hrirs_and_trims_requested_segment() -> None:
     azimuths, irs = _directional_hrirs()
     source = np.ones(48000)
-    processed_samples: list[int] = []
+    progress: list[float] = []
 
     rendered = render_orbit(
         source,
@@ -72,11 +72,31 @@ def test_resamples_hrirs_and_trims_requested_segment() -> None:
         24000,
         start_time=0.2,
         end_time=0.7,
-        progress_callback=processed_samples.append,
+        progress_callback=progress.append,
     )
 
     assert rendered.shape == (24000 + 2 * irs.shape[-1] - 1, 2)
-    assert sum(processed_samples) == 24000
+    assert progress[-1] == 1.0
+    assert all(0.0 <= value <= 1.0 for value in progress)
+    assert all(left <= right for left, right in zip(progress, progress[1:]))
+
+
+def test_progress_callback_is_throttled_and_finishes_at_one() -> None:
+    azimuths, irs = _directional_hrirs()
+    progress: list[float] = []
+
+    render_orbit(
+        np.ones(2 * 48000),
+        48000,
+        azimuths,
+        irs,
+        48000,
+        progress_callback=progress.append,
+    )
+
+    assert len(progress) <= 4
+    assert progress[-1] == 1.0
+    assert all(left <= right for left, right in zip(progress, progress[1:]))
 
 
 def test_one_second_completes_an_orbit() -> None:

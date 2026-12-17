@@ -85,7 +85,7 @@ def render_orbit(
     crossfade_seconds: float = 0.025,
     gain_db: float = 0.0,
     normalize: bool = True,
-    progress_callback: Callable[[int], None] | None = None,
+    progress_callback: Callable[[float], None] | None = None,
 ) -> np.ndarray:
     """Render a mono signal moving around the listener using measured HRIRs.
 
@@ -117,7 +117,9 @@ def render_orbit(
     normalize:
         If true, scale a non-silent result to a 0.99 peak.
     progress_callback:
-        Optional callback receiving newly processed input samples.
+        Optional callback receiving render progress as a fraction in
+        ``[0.0, 1.0]``, throttled to roughly one update per second. The final
+        callback is always exactly ``1.0``.
 
     Returns
     -------
@@ -170,7 +172,8 @@ def render_orbit(
 
     output = np.zeros((signal.size + hrir_length - 1, 2), dtype=np.float64)
     covered = 0
-    for index, (chunk_start, chunk_end, window) in enumerate(zip(starts, ends, weights)):
+    last_progress_time = 0.0
+    for chunk_start, chunk_end, window in zip(starts, ends, weights):
         chunk = signal[chunk_start:chunk_end] * window
         midpoint = start_time + (chunk_start + chunk_end) / (2.0 * sample_rate)
         target_azimuth = (azimuth_offset + 360.0 * (midpoint - start_time) / period) % 360.0
@@ -179,9 +182,15 @@ def render_orbit(
             convolved = fftconvolve(chunk, hrir[ear], mode="full")
             output[chunk_start : chunk_start + convolved.size, ear] += convolved
         newly_covered = max(0, chunk_end - covered)
-        if progress_callback is not None and newly_covered:
-            progress_callback(newly_covered)
         covered = max(covered, chunk_end)
+        if progress_callback is not None and covered > 0:
+            processed_time = covered / sample_rate
+            if processed_time - last_progress_time >= 1.0 and covered < signal.size:
+                progress_callback(min(covered / signal.size, 1.0))
+                last_progress_time = processed_time
+
+    if progress_callback is not None:
+        progress_callback(1.0)
 
     output *= 10.0 ** (gain_db / 20.0)
     peak = float(np.max(np.abs(output)))

@@ -18,12 +18,22 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=7.4"]
+webui = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "python-multipart>=0.0.9",
+]
+test-webui = ["httpx>=0.27"]
 
 [project.scripts]
 8d = "eight_d_audio.cli:main"
+8d-web = "webui.app:main"
 
 [tool.setuptools.packages.find]
-include = ["8d_audio*", "eight_d_audio*"]
+include = ["8d_audio*", "eight_d_audio*", "webui*"]
+
+[tool.setuptools.package-data]
+webui = ["static/*.html", "static/*.js", "static/*.css", "static/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
