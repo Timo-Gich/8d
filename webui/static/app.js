@@ -67,15 +67,25 @@
 
   function populateSofaChoices(files, selectedPath = "") {
     sofaSelect.replaceChildren();
-    for (const item of files) {
-      const option = document.createElement("option");
-      option.value = item.name;
-      option.textContent = item.name;
-      option.dataset.path = item.path;
-      sofaSelect.append(option);
+    if (files.length === 0) {
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "No SOFA files — upload one below";
+      placeholder.disabled = true;
+      sofaSelect.append(placeholder);
+      sofaSelect.value = "";
+    } else {
+      for (const item of files) {
+        const option = document.createElement("option");
+        option.value = item.name;
+        option.textContent = item.name;
+        option.dataset.path = item.path;
+        sofaSelect.append(option);
+      }
     }
-    sofaUpload.hidden = files.length > 0;
-    sofaSelect.hidden = files.length === 0;
+    // Always show both the dropdown and the upload option
+    sofaUpload.hidden = false;
+    sofaSelect.hidden = false;
     if (selectedPath) {
       const matching = [...sofaSelect.options].find((item) => item.dataset.path === selectedPath);
       if (matching) sofaSelect.value = matching.value;
