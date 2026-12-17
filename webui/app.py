@@ -270,9 +270,9 @@ def create_app() -> FastAPI:
         if start_time < 0 or start_time >= duration:
             manager.cleanup_temp_dir(temp_dir)
             raise HTTPException(status_code=422, detail="start_time must be within the uploaded audio.")
+        # Treat end_time <= start_time as "use full duration" (blank) for robustness
         if parsed_end is not None and (parsed_end <= start_time or parsed_end > duration):
-            manager.cleanup_temp_dir(temp_dir)
-            raise HTTPException(status_code=422, detail="end_time must be greater than start_time and within the audio.")
+            parsed_end = None
         render_end = duration if parsed_end is None else parsed_end
         if parsed_preview is not None:
             render_end = min(render_end, start_time + parsed_preview)

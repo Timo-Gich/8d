@@ -52,7 +52,8 @@
     document.querySelector("#elevation-value").value = `${elevation.value}°`;
     document.querySelector("#gain-db-value").value = `${Number(gain.value).toFixed(1)} dB`;
     document.querySelector("#start-time-value").value = `${Number(startTime.value).toFixed(1)} s`;
-    document.querySelector("#end-time-value").value = `${Number(endTime.value).toFixed(1)} s`;
+    const endVal = Number(endTime.value);
+    document.querySelector("#end-time-value").value = endVal >= audioDuration ? "full" : `${endVal.toFixed(1)} s`;
   }
 
   function updateRenderButton() {
@@ -304,7 +305,10 @@
     body.append("elevation", elevation.value);
     body.append("gain_db", gain.value);
     body.append("start_time", startTime.value);
-    body.append("end_time", endTime.value);
+    // Send blank for end_time if it's at the full duration (or 0) to mean "until end"
+    const endTimeValue = endTime.value;
+    const shouldUseFullDuration = !endTimeValue || Number(endTimeValue) >= audioDuration || Number(endTimeValue) <= Number(startTime.value);
+    body.append("end_time", shouldUseFullDuration ? "" : endTimeValue);
     body.append("normalize", "true");
     body.append("output_format", outputFormat.value);
     body.append("bitrate", bitrate.value);
