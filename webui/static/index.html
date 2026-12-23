@@ -40,6 +40,7 @@
           <input id="audio-file" type="file" accept="audio/*,.m4a" required>
         </label>
         <p id="audio-info" class="muted" aria-live="polite">No audio selected</p>
+        <button id="live-preview-toggle" type="button" disabled class="secondary-button">Live preview</button>
       </section>
 
       <section class="panel" aria-labelledby="motion-heading">
@@ -76,6 +77,30 @@
             <label for="end-time">End time <output id="end-time-value">0.0 s</output></label>
             <input id="end-time" type="range" min="0" max="0" step="0.1" value="0" disabled>
           </div>
+        </div>
+
+        <div class="slider-field bass-group">
+          <fieldset class="bass-fieldset">
+            <legend>Bass &amp; clarity</legend>
+            <div class="slider-field">
+              <label for="crossover-hz">Crossover Hz <output id="crossover-hz-value">150 Hz</output></label>
+              <input id="crossover-hz" type="range" min="40" max="500" step="10" value="150">
+            </div>
+            <label class="check-option"><input id="preserve-bass" type="checkbox" checked><span>Preserve bass (keep low end centered)</span></label>
+            <label class="check-option"><input id="preserve-stereo-lows" type="checkbox"><span>Preserve stereo lows</span></label>
+            <div class="slider-field">
+              <label for="dry-mix">Dry mix <output id="dry-mix-value">0.15</output></label>
+              <input id="dry-mix" type="range" min="0" max="0.5" step="0.01" value="0.15">
+            </div>
+            <div class="slider-field">
+              <label for="bass-boost-db">Bass boost <output id="bass-boost-db-value">0 dB</output></label>
+              <input id="bass-boost-db" type="range" min="-6" max="12" step="0.5" value="0">
+            </div>
+            <div class="slider-field">
+              <label for="bass-freq-hz">Bass frequency <output id="bass-freq-hz-value">90 Hz</output></label>
+              <input id="bass-freq-hz" type="range" min="60" max="150" step="5" value="90">
+            </div>
+          </fieldset>
         </div>
       </section>
 

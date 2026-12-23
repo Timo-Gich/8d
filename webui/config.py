@@ -10,10 +10,34 @@ MAX_DURATION_SECONDS = 900
 MAX_SOFA_BYTES = 20 * 1024 * 1024
 SOFA_CONFIG_DIR = Path.home() / ".config" / "8d"
 
-PRESETS: tuple[dict[str, float | str], ...] = (
+PRESETS: tuple[dict[str, float | str | bool], ...] = (
     {"name": "classic_8d", "period": 8.0, "azimuth_offset": 0.0, "elevation": 0.0},
     {"name": "slow_orbit", "period": 16.0, "azimuth_offset": 0.0, "elevation": 0.0},
     {"name": "fast_orbit", "period": 4.0, "azimuth_offset": 0.0, "elevation": 0.0},
+    {
+        "name": "bass_8d",
+        "period": 8.0,
+        "azimuth_offset": 0.0,
+        "elevation": 0.0,
+        "crossover_hz": 150.0,
+        "preserve_bass": True,
+        "preserve_stereo_lows": False,
+        "dry_mix": 0.15,
+        "bass_boost_db": 5.0,
+        "bass_freq_hz": 90.0,
+    },
+    {
+        "name": "club_8d",
+        "period": 8.0,
+        "azimuth_offset": 0.0,
+        "elevation": 0.0,
+        "crossover_hz": 150.0,
+        "preserve_bass": True,
+        "preserve_stereo_lows": False,
+        "dry_mix": 0.20,
+        "bass_boost_db": 6.0,
+        "bass_freq_hz": 80.0,
+    },
 )
 
 

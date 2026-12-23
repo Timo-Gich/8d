@@ -217,6 +217,12 @@ def create_app() -> FastAPI:
         output_format: str = Form("wav"),
         bitrate: str = Form("192k"),
         preview_seconds: str = Form(""),
+        crossover_hz: float = Form(150.0),
+        preserve_bass: str = Form("true"),
+        preserve_stereo_lows: str = Form("false"),
+        dry_mix: float = Form(0.0),
+        bass_boost_db: float = Form(0.0),
+        bass_freq_hz: float = Form(90.0),
     ) -> dict[str, str]:
         suffix = Path(file.filename or "").suffix.lower()
         if suffix not in AUDIO_EXTENSIONS:
@@ -227,6 +233,16 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=422, detail="bitrate must be 128k, 192k, 256k, or 320k.")
         if not np.all(np.isfinite([period, azimuth_offset, elevation, gain_db, start_time])) or period <= 0:
             raise HTTPException(status_code=422, detail="Render parameters must be finite and period must be positive.")
+        if not np.isfinite(crossover_hz) or crossover_hz <= 0:
+            raise HTTPException(status_code=422, detail="crossover_hz must be a positive finite number.")
+        if not np.isfinite(dry_mix) or not 0.0 <= dry_mix <= 0.5:
+            raise HTTPException(status_code=422, detail="dry_mix must be between 0 and 0.5.")
+        if not np.isfinite(bass_boost_db) or not -12.0 <= bass_boost_db <= 12.0:
+            raise HTTPException(status_code=422, detail="bass_boost_db must be between -12 and 12.")
+        if not np.isfinite(bass_freq_hz) or bass_freq_hz <= 0:
+            raise HTTPException(status_code=422, detail="bass_freq_hz must be a positive finite number.")
+        preserve_bass_bool = str(preserve_bass).strip().lower() == "true"
+        preserve_stereo_lows_bool = str(preserve_stereo_lows).strip().lower() == "true"
         try:
             parsed_end = None if not end_time.strip() else float(end_time)
             parsed_preview = None if not preview_seconds.strip() else float(preview_seconds)
@@ -253,14 +269,20 @@ def create_app() -> FastAPI:
             manager.cleanup_temp_dir(temp_dir)
             raise HTTPException(status_code=400, detail=f"Could not decode uploaded audio: {exc}") from exc
 
-        if audio.ndim == 2:
-            mono = np.mean(audio.astype(np.float64), axis=1)
+        # Keep the original stereo signal when the bass/dry-mix features can use it;
+        # otherwise downmix to mono for the HRTF orbit.
+        is_stereo = audio.ndim == 2 and audio.shape[1] == 2
+        pass_stereo = preserve_bass_bool and is_stereo and (preserve_stereo_lows_bool or dry_mix > 0.0)
+        if pass_stereo:
+            render_audio = audio.astype(np.float64)
+        elif audio.ndim == 2:
+            render_audio = np.mean(audio.astype(np.float64), axis=1)
         elif audio.ndim == 1:
-            mono = audio
+            render_audio = audio
         else:
             manager.cleanup_temp_dir(temp_dir)
             raise HTTPException(status_code=400, detail="Decoded audio must be mono or multichannel.")
-        duration = mono.shape[0] / sample_rate
+        duration = render_audio.shape[0] / sample_rate
         if duration > config.MAX_DURATION_SECONDS:
             manager.cleanup_temp_dir(temp_dir)
             raise HTTPException(
@@ -291,7 +313,7 @@ def create_app() -> FastAPI:
                 manager.update_progress(job, progress)
 
             rendered = render_orbit(
-                mono,
+                render_audio,
                 sample_rate,
                 hrir_azimuths,
                 hrir_responses,
@@ -306,6 +328,12 @@ def create_app() -> FastAPI:
                 gain_db=gain_db,
                 normalize=normalize,
                 progress_callback=progress_callback,
+                preserve_bass=preserve_bass_bool,
+                crossover_hz=crossover_hz,
+                preserve_stereo_lows=preserve_stereo_lows_bool,
+                dry_mix=dry_mix,
+                bass_boost_db=bass_boost_db,
+                bass_freq_hz=bass_freq_hz,
             )
             if job.cancel_event.is_set():
                 raise JobCancelled("Render cancelled by user.")

@@ -53,6 +53,43 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Center-sum stereo input before orbiting (stereo positioning is not retained).",
     )
+    parser.add_argument(
+        "--crossover-hz",
+        type=float,
+        default=None,
+        help="Bass/high crossover frequency in Hz (default: 150).",
+    )
+    parser.add_argument(
+        "--no-preserve-bass",
+        action="store_false",
+        dest="preserve_bass",
+        default=True,
+        help="Disable bass preservation; use the original full-band mono HRTF orbit.",
+    )
+    parser.add_argument(
+        "--preserve-stereo-lows",
+        action="store_true",
+        default=False,
+        help="Keep the original stereo low band instead of centering it.",
+    )
+    parser.add_argument(
+        "--dry-mix",
+        type=float,
+        default=None,
+        help="Amount of the original un-HRTF'd signal blended back in (0..0.5, default: 0).",
+    )
+    parser.add_argument(
+        "--bass-boost-db",
+        type=float,
+        default=None,
+        help="Low-shelf bass boost/cut in dB (-12..12, default: 0).",
+    )
+    parser.add_argument(
+        "--bass-freq-hz",
+        type=float,
+        default=None,
+        help="Low-shelf corner frequency in Hz (default: 90).",
+    )
     parser.add_argument("--bitrate", default="192k", help="Bitrate for lossy outputs (default: 192k).")
     parser.add_argument("--quiet", action="store_true", help="Disable the progress bar and info logging.")
     return parser
@@ -68,21 +105,44 @@ def main(argv: list[str] | None = None) -> int:
     period = preset["period"] if args.period is None else args.period
     offset = preset["azimuth_offset"] if args.azimuth_offset is None else args.azimuth_offset
     elevation = preset["elevation"] if args.elevation is None else args.elevation
+    crossover_hz = (
+        args.crossover_hz if args.crossover_hz is not None else preset.get("crossover_hz", 150.0)
+    )
+    preserve_bass = args.preserve_bass
+    preserve_stereo_lows = args.preserve_stereo_lows or bool(preset.get("preserve_stereo_lows", False))
+    dry_mix = args.dry_mix if args.dry_mix is not None else preset.get("dry_mix", 0.0)
+    bass_boost_db = (
+        args.bass_boost_db if args.bass_boost_db is not None else preset.get("bass_boost_db", 0.0)
+    )
+    bass_freq_hz = (
+        args.bass_freq_hz if args.bass_freq_hz is not None else preset.get("bass_freq_hz", 90.0)
+    )
 
     try:
         sofa_path = _find_sofa(args.sofa)
         audio, sample_rate = decode(args.input)
-        if audio.ndim == 2:
+
+        # Keep the original stereo signal when the new bass/dry-mix features can
+        # use it; otherwise downmix to mono for the HRTF orbit.
+        is_stereo = audio.ndim == 2 and audio.shape[1] == 2
+        pass_stereo = preserve_bass and is_stereo and (preserve_stereo_lows or dry_mix > 0.0)
+        if pass_stereo:
+            render_audio = audio.astype(np.float64)
+            logging.info(
+                "Preserving stereo input (%d channels) for bass/dry-mix handling.",
+                audio.shape[1],
+            )
+        elif audio.ndim == 2:
             if args.preserve_stereo:
-                mono = np.sum(audio.astype(np.float64), axis=1) / np.sqrt(audio.shape[1])
+                render_audio = np.sum(audio.astype(np.float64), axis=1) / np.sqrt(audio.shape[1])
             else:
-                mono = np.mean(audio.astype(np.float64), axis=1)
+                render_audio = np.mean(audio.astype(np.float64), axis=1)
             logging.info("Downmixed %d input channels to mono before HRTF rendering.", audio.shape[1])
         else:
-            mono = audio
+            render_audio = audio
 
         azimuths, irs, hrir_rate = load_sofa(sofa_path, elevation=elevation)
-        duration = mono.shape[0] / sample_rate
+        duration = render_audio.shape[0] / sample_rate
         if args.start_time < 0 or args.start_time >= duration:
             raise ValueError(f"--start-time must be in [0, {duration:.6g}) seconds.")
         if args.end_time is not None and (args.end_time <= args.start_time or args.end_time > duration):
@@ -95,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
             progress = bar.update
         try:
             rendered = render_orbit(
-                mono,
+                render_audio,
                 sample_rate,
                 azimuths,
                 irs,
@@ -110,6 +170,12 @@ def main(argv: list[str] | None = None) -> int:
                 gain_db=args.gain_db,
                 normalize=not args.no_normalize,
                 progress_callback=progress,
+                preserve_bass=preserve_bass,
+                crossover_hz=crossover_hz,
+                preserve_stereo_lows=preserve_stereo_lows,
+                dry_mix=dry_mix,
+                bass_boost_db=bass_boost_db,
+                bass_freq_hz=bass_freq_hz,
             )
         finally:
             if not args.quiet:

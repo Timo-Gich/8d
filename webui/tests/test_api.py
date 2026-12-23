@@ -67,7 +67,9 @@ class TestConfigEndpoint:
         assert "limits" in data
         assert isinstance(data["sofa_files"], list)
         assert isinstance(data["presets"], list)
-        assert len(data["presets"]) == 3
+        assert len(data["presets"]) == 5
+        names = {preset["name"] for preset in data["presets"]}
+        assert {"classic_8d", "bass_8d", "club_8d"} <= names
         for preset in data["presets"]:
             assert "name" in preset
             assert "period" in preset

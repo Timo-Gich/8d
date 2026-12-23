@@ -29,6 +29,12 @@
   const bitrateWrap = document.querySelector("#bitrate-wrap");
   const bitrate = document.querySelector("#bitrate");
   const previewOption = document.querySelector("#preview");
+  const crossoverHz = document.querySelector("#crossover-hz");
+  const preserveBass = document.querySelector("#preserve-bass");
+  const preserveStereoLows = document.querySelector("#preserve-stereo-lows");
+  const dryMix = document.querySelector("#dry-mix");
+  const bassBoostDb = document.querySelector("#bass-boost-db");
+  const bassFreqHz = document.querySelector("#bass-freq-hz");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   let selectedAudio = null;
@@ -39,7 +45,14 @@
   let analysis = null;
   let animationId = 0;
 
-  const parameterControls = [period, azimuth, elevation, gain, startTime, endTime];
+  // Live preview (Web Audio API) state.
+  let livePreviewActive = false;
+  let liveCtx = null;
+  let liveSource = null;
+  const liveNodes = [];
+
+  const parameterControls = [period, azimuth, elevation, gain, startTime, endTime, crossoverHz, dryMix, bassBoostDb, bassFreqHz];
+  const booleanControls = [preserveBass, preserveStereoLows];
 
   function showError(message) {
     formError.textContent = message;
@@ -54,10 +67,15 @@
     document.querySelector("#start-time-value").value = `${Number(startTime.value).toFixed(1)} s`;
     const endVal = Number(endTime.value);
     document.querySelector("#end-time-value").value = endVal >= audioDuration ? "full" : `${endVal.toFixed(1)} s`;
+    document.querySelector("#crossover-hz-value").value = `${crossoverHz.value} Hz`;
+    document.querySelector("#dry-mix-value").value = Number(dryMix.value).toFixed(2);
+    document.querySelector("#bass-boost-db-value").value = `${Number(bassBoostDb.value).toFixed(1)} dB`;
+    document.querySelector("#bass-freq-hz-value").value = `${bassFreqHz.value} Hz`;
   }
 
   function updateRenderButton() {
     renderButton.disabled = !selectedAudio || !sofaSelect.value;
+    livePreviewToggle.disabled = !selectedAudio;
     if (!sofaSelect.value) {
       sofaHint.textContent = "Choose or upload a SOFA HRTF profile before rendering.";
     } else {
@@ -273,15 +291,25 @@
     });
   }
 
+  function applyPreset(preset) {
+    period.value = preset.period;
+    azimuth.value = preset.azimuth_offset;
+    elevation.value = preset.elevation;
+    if (Number.isFinite(preset.crossover_hz)) crossoverHz.value = preset.crossover_hz;
+    if (Number.isFinite(preset.dry_mix)) dryMix.value = preset.dry_mix;
+    if (Number.isFinite(preset.bass_boost_db)) bassBoostDb.value = preset.bass_boost_db;
+    if (Number.isFinite(preset.bass_freq_hz)) bassFreqHz.value = preset.bass_freq_hz;
+    preserveBass.checked = preset.preserve_bass !== false;
+    preserveStereoLows.checked = preset.preserve_stereo_lows === true;
+    updateReadouts();
+  }
+
   document.querySelectorAll(".preset").forEach((button) => {
     button.addEventListener("click", () => {
       const preset = config?.presets.find((item) => item.name === button.dataset.preset);
       if (!preset) return;
-      period.value = preset.period;
-      azimuth.value = preset.azimuth_offset;
-      elevation.value = preset.elevation;
+      applyPreset(preset);
       document.querySelectorAll(".preset").forEach((item) => item.classList.toggle("active", item === button));
-      updateReadouts();
     });
   });
 
@@ -323,6 +351,12 @@
     body.append("output_format", outputFormat.value);
     body.append("bitrate", bitrate.value);
     body.append("preview_seconds", previewOption.checked ? "15" : "");
+    body.append("crossover_hz", crossoverHz.value);
+    body.append("preserve_bass", preserveBass.checked ? "true" : "false");
+    body.append("preserve_stereo_lows", preserveStereoLows.checked ? "true" : "false");
+    body.append("dry_mix", dryMix.value);
+    body.append("bass_boost_db", bassBoostDb.value);
+    body.append("bass_freq_hz", bassFreqHz.value);
 
     try {
       const response = await fetch("/api/render", { method: "POST", body, signal });
@@ -355,6 +389,140 @@
     window.cancelAnimationFrame(animationId);
     if (analysis) drawVisualization();
   });
+
+  // ---------- Live preview (Web Audio API) ----------
+  function teardownLivePreview() {
+    try {
+      if (liveSource) {
+        liveSource.onended = null;
+        liveSource.stop();
+        liveSource.disconnect();
+      }
+    } catch (e) {}
+    for (const node of liveNodes) {
+      try { node.disconnect(); } catch (e) {}
+    }
+    liveNodes.length = 0;
+    liveSource = null;
+    if (liveCtx) {
+      try { liveCtx.close(); } catch (e) {}
+      liveCtx = null;
+    }
+    livePreviewActive = false;
+    livePreviewToggle.textContent = "Live preview";
+    livePreviewToggle.classList.remove("active");
+  }
+
+  function toMonoBuffer(buffer) {
+    if (buffer.numberOfChannels === 1) return buffer;
+    const mono = liveCtx.createBuffer(1, buffer.length, buffer.sampleRate);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    const out = mono.getChannelData(0);
+    for (let i = 0; i < buffer.length; i += 1) out[i] = (left[i] + right[i]) * 0.5;
+    return mono;
+  }
+
+  async function startLivePreview(file) {
+    teardownLivePreview();
+    if (!window.AudioContext && !window.webkitAudioContext) {
+      showError("Web Audio API is not available in this browser.");
+      return;
+    }
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    liveCtx = new AudioCtor();
+    try {
+      const fileBuffer = await file.arrayBuffer();
+      const buffer = await liveCtx.decodeAudioData(fileBuffer);
+      buildAndPlay(buffer);
+    } catch (error) {
+      showError("Could not decode audio for live preview.");
+      teardownLivePreview();
+    }
+  }
+
+  function buildAndPlay(buffer) {
+    const ctx = liveCtx;
+    const master = ctx.createGain();
+    master.gain.value = 0.7;
+    master.connect(ctx.destination);
+    liveNodes.push(master);
+
+    // Bass shelf EQ applied to the full mix before the destination.
+    const shelf = ctx.createBiquadFilter();
+    shelf.type = "lowshelf";
+    shelf.frequency.value = Number(bassFreqHz.value);
+    shelf.gain.value = Number(bassBoostDb.value);
+    shelf.connect(master);
+    liveNodes.push(shelf);
+
+    // Zero-phase-style split: lows stay centered, highs orbit through a panner.
+    const lowPass = ctx.createBiquadFilter();
+    lowPass.type = "lowpass";
+    lowPass.frequency.value = Number(crossoverHz.value);
+    const highPass = ctx.createBiquadFilter();
+    highPass.type = "highpass";
+    highPass.frequency.value = Number(crossoverHz.value);
+
+    const panner = ctx.createPanner();
+    panner.panningModel = "equalpower";
+    panner.distanceModel = "inverse";
+    panner.refDistance = 1;
+    panner.maxDistance = 100;
+    panner.connect(master);
+    liveNodes.push(lowPass, highPass, panner);
+
+    const mono = toMonoBuffer(buffer);
+    const source = ctx.createBufferSource();
+    source.buffer = mono;
+    source.loop = true;
+    source.connect(lowPass);
+    source.connect(highPass);
+    liveSource = source;
+    liveNodes.push(source);
+
+    // Orbit the panner position over time.
+    let angle = 0;
+    const radius = 4;
+    const tick = () => {
+      if (!livePreviewActive) return;
+      angle += 0.015;
+      const x = Math.sin(angle) * radius;
+      const z = -Math.cos(angle) * radius;
+      panner.positionX.value = x;
+      panner.positionY.value = 0;
+      panner.positionZ.value = z;
+      animationId = requestAnimationFrame(tick);
+    };
+    tick();
+
+    source.start(0);
+    livePreviewActive = true;
+    livePreviewToggle.textContent = "Stop live preview";
+    livePreviewToggle.classList.add("active");
+
+    source.onended = () => {
+      if (livePreviewActive) teardownLivePreview();
+    };
+  }
+
+  livePreviewToggle.addEventListener("click", () => {
+    if (livePreviewActive) {
+      teardownLivePreview();
+      return;
+    }
+    if (!selectedAudio) return;
+    startLivePreview(selectedAudio);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (liveCtx) {
+      if (document.hidden) liveCtx.suspend();
+      else liveCtx.resume();
+    }
+  });
+
+  window.addEventListener("beforeunload", teardownLivePreview);
 
   updateReadouts();
   loadConfig().catch((error) => {
